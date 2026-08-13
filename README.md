@@ -126,32 +126,50 @@ against `url: "${REGISTRY_URL}"` (Streamable HTTP).
 
 ## Local development
 
-Copy env placeholders (no secrets in git):
+Put local secrets in **`.env.local`** (gitignored). `npm start` / `npm run dev` load, in order if present:
+
+1. `.env`
+2. `.env.local` (overrides `.env`)
+
+Shell-exported vars still win over both. Vercel serverless handlers do **not** read these files (use project env). `vercel dev` loads `.env.local` via the Vercel CLI.
 
 ```bash
-cp .env.example .env
-# edit .env — never commit it
+cp .env.example .env.local
+# edit .env.local — never commit it
 ```
+
+**`REGISTRY_TOKENS` must be single-quoted JSON** so zsh and dotenv keep the braces:
+
+```bash
+# in .env.local
+REGISTRY_TOKENS='{"alice-secret":{"userId":"alice","role":"user"},"ops-secret":{"userId":"operator","role":"operator"}}'
+```
+
+Unquoted `{…}` is treated as a shell brace expansion / invalid JSON and surfaces as `REGISTRY_TOKENS must be valid JSON`.
 
 ### Option A: local Node entry + Turso
 
 ```bash
-export TURSO_DATABASE_URL=libsql://…
-export TURSO_AUTH_TOKEN=…
-export REGISTRY_TOKENS='…'
-export ALLOWED_HOSTS=127.0.0.1,localhost
+# .env.local (preferred) — or export the same vars in your shell
+TURSO_DATABASE_URL=libsql://…
+TURSO_AUTH_TOKEN=…
+REGISTRY_TOKENS='{"alice-secret":{"userId":"alice","role":"user"},"ops-secret":{"userId":"operator","role":"operator"}}'
+ALLOWED_HOSTS=127.0.0.1,localhost
+
 npm install
-npm start
+npm run dev
 # -> http://127.0.0.1:8787/mcp
 ```
 
 ### Option B: local Node entry + file libSQL (offline)
 
 ```bash
-export LIBSQL_URL=file:./data/registry.db
+# .env.local
+LIBSQL_URL=file:./data/registry.db
 # TURSO_AUTH_TOKEN not required for file: URLs
-export REGISTRY_TOKENS='…'
-export ALLOWED_HOSTS=127.0.0.1,localhost
+REGISTRY_TOKENS='{"alice-secret":{"userId":"alice","role":"user"},"ops-secret":{"userId":"operator","role":"operator"}}'
+ALLOWED_HOSTS=127.0.0.1,localhost
+
 npm start
 ```
 
@@ -159,6 +177,7 @@ npm start
 
 ```bash
 # same env as production (Turso) or LIBSQL_URL=file:./data/registry.db
+# Vercel CLI loads .env.local for you
 npm run dev:vercel
 # uses vercel.json rewrites to /api/mcp and /api/healthz
 ```
@@ -193,7 +212,8 @@ src/store.ts      Turso / libSQL store — remote uses @libsql/client/web
 src/env.ts        Turso config + Vercel host allowlist (*.vercel.app)
 src/mcp.ts        Tool registrations
 src/auth.ts       REGISTRY_TOKENS / shared-token auth
-src/index.ts      Local long-running entry (still uses Turso/libSQL)
+src/load-env.ts   Local-only dotenv loader (.env then .env.local)
+src/index.ts      Local long-running entry (loads .env.local, then Turso/libSQL)
 vercel.json       Rewrites /mcp and /healthz → api/*
 ```
 
