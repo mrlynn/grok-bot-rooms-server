@@ -585,9 +585,12 @@ function spawnServer(): ChildProcess {
   const smokeDbDir = mkdtempSync(join(tmpdir(), 'grok-bot-rooms-smoke-'));
   const localFileUrl = `file:${join(smokeDbDir, 'smoke.db')}`;
 
+  // Spawn via tsx so NodeNext `.js` import specifiers resolve to `.ts` sources
+  // (same as `npm start`). Do not use `.ts` specifiers — Vercel emit keeps them
+  // literally and crashes with ERR_MODULE_NOT_FOUND for missing `/var/task/*.ts`.
   const child = spawn(
     process.execPath,
-    ['--experimental-strip-types', 'src/index.ts'],
+    ['--import', 'tsx', 'src/index.ts'],
     {
       cwd: serverRoot,
       env: {

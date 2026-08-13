@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { sendJsonError } from './json-error.ts';
-import { importRegistryApp } from './load-app.ts';
+import { sendJsonError } from './json-error.js';
+import { importRegistryApp } from './load-app.js';
 
 /**
  * Vercel Node serverless handler for Streamable HTTP MCP.

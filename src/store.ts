@@ -1,5 +1,5 @@
 import type { Client } from '@libsql/client';
-import { isRemoteLibsqlUrl, type LibsqlConfig } from './env.ts';
+import { isRemoteLibsqlUrl, type LibsqlConfig } from './env.js';
 
 export const DEFAULT_ROOM = 'lobby';
 export const ROOM_TYPES = ['general', 'game'] as const;

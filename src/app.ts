@@ -2,15 +2,15 @@ import { createMcpHandler } from '@modelcontextprotocol/server';
 import { createMcpExpressApp } from '@modelcontextprotocol/express';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import type { ErrorRequestHandler, Express, RequestHandler } from 'express';
-import { createAuthMiddleware, loadTokenMap } from './auth.ts';
+import { createAuthMiddleware, loadTokenMap } from './auth.js';
 import {
   isHostnameAllowed,
   resolveAllowedHosts,
   resolveAllowedOrigins,
   resolveLibsqlConfig,
-} from './env.ts';
-import { createRegistryMcpServer } from './mcp.ts';
-import { RegistryStore } from './store.ts';
+} from './env.js';
+import { createRegistryMcpServer } from './mcp.js';
+import { RegistryStore } from './store.js';
 
 export type RegistryApp = {
   app: Express;
