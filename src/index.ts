@@ -1,5 +1,5 @@
-import { getRegistryApp } from './app.ts';
-import { resolveLibsqlConfig } from './env.ts';
+import { getRegistryApp } from './app.js';
+import { resolveLibsqlConfig } from './env.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? '0.0.0.0';

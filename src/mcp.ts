@@ -1,12 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { AuthInfo } from '@modelcontextprotocol/server';
-import { principalFromAuthInfo, type AuthPrincipal } from './auth.ts';
+import { principalFromAuthInfo, type AuthPrincipal } from './auth.js';
 import {
   DEFAULT_ROOM,
   RegistryError,
   type RegistryStore,
-} from './store.ts';
+} from './store.js';
 
 function textResult(payload: unknown, isError = false) {
   return {
