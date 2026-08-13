@@ -1,9 +1,10 @@
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import { createMcpExpressApp } from '@modelcontextprotocol/express';
 import { toNodeHandler } from '@modelcontextprotocol/node';
-import type { Express } from 'express';
+import type { ErrorRequestHandler, Express, RequestHandler } from 'express';
 import { createAuthMiddleware, loadTokenMap } from './auth.ts';
 import {
+  isHostnameAllowed,
   resolveAllowedHosts,
   resolveAllowedOrigins,
   resolveLibsqlConfig,
@@ -22,10 +23,15 @@ let bootPromise: Promise<RegistryApp> | null = null;
 /**
  * Lazy singleton so Vercel cold starts migrate/seed on first request,
  * and local `npm start` shares the same wiring.
+ *
+ * Failed boots clear the cache so the next request can retry after env fixes.
  */
 export function getRegistryApp(): Promise<RegistryApp> {
   if (!bootPromise) {
-    bootPromise = createRegistryApp();
+    bootPromise = createRegistryApp().catch((error) => {
+      bootPromise = null;
+      throw error;
+    });
   }
   return bootPromise;
 }
@@ -54,11 +60,18 @@ export async function createRegistryApp(
   );
 
   const host = env.HOST ?? '0.0.0.0';
+  const allowedHosts = resolveAllowedHosts(env);
+  // MCP SDK host validation is exact-match only (no `*.vercel.app`).
+  // Apply our flexible allowlist middleware instead when hosts are configured.
   const app = createMcpExpressApp({
     host,
-    allowedHosts: resolveAllowedHosts(env),
+    allowedHosts: undefined,
     allowedOrigins: resolveAllowedOrigins(env),
   });
+
+  if (allowedHosts) {
+    app.use(flexibleHostAllowlist(allowedHosts));
+  }
 
   app.get('/healthz', (_req, res) => {
     res.json({ ok: true, service: 'grok-bot-registry' });
@@ -77,6 +90,8 @@ export async function createRegistryApp(
     return nodeHandler(req, res, req.body);
   });
 
+  app.use(jsonErrorHandler);
+
   return {
     app,
     store,
@@ -86,3 +101,41 @@ export async function createRegistryApp(
     },
   };
 }
+
+/**
+ * DNS-rebinding Host check that accepts `*.suffix` entries (for Vercel previews).
+ */
+function flexibleHostAllowlist(allowedHosts: string[]): RequestHandler {
+  return (req, res, next) => {
+    const hostHeader = req.headers.host;
+    if (!hostHeader) {
+      res.status(403).json({
+        jsonrpc: '2.0',
+        error: { code: -32000, message: 'Missing Host header' },
+        id: null,
+      });
+      return;
+    }
+
+    const hostname = hostHeader.split(':')[0]?.trim().toLowerCase() ?? '';
+    if (isHostnameAllowed(hostname, allowedHosts)) {
+      next();
+      return;
+    }
+
+    res.status(403).json({
+      jsonrpc: '2.0',
+      error: { code: -32000, message: `Invalid Host: ${hostname}` },
+      id: null,
+    });
+  };
+}
+
+const jsonErrorHandler: ErrorRequestHandler = (err, _req, res, next) => {
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
+  const message = err instanceof Error ? err.message : String(err);
+  res.status(500).json({ ok: false, error: message });
+};
