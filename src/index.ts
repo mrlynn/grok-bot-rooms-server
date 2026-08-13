@@ -1,5 +1,8 @@
+import { loadLocalEnv } from './load-env.js';
 import { getRegistryApp } from './app.js';
 import { resolveLibsqlConfig } from './env.js';
+
+loadLocalEnv();
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? '0.0.0.0';
