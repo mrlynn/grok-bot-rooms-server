@@ -1,0 +1,13 @@
+node_modules/
+dist/
+data/
+.vercel/
+.env
+.env.local
+.env.*.local
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.log
+.DS_Store
