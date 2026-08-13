@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { getRegistryApp } from '../src/app.ts';
+import { sendJsonError } from './json-error.ts';
+import { importRegistryApp } from './load-app.ts';
 
 /**
  * Vercel Node serverless handler for Streamable HTTP MCP.
@@ -7,14 +8,21 @@ import { getRegistryApp } from '../src/app.ts';
  *
  * After rewrite, Node sees `/api/mcp`; normalize to `/mcp` so the Express
  * routes from the shared app match (same paths as local `npm start`).
+ *
+ * Boot / import failures return JSON 500 — never an uncaught isolate crash.
  */
 export default async function handler(
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<void> {
-  const { app } = await getRegistryApp();
-  rewriteApiPrefix(req, '/api/mcp', '/mcp');
-  app(req, res);
+  try {
+    const { getRegistryApp } = await importRegistryApp();
+    const { app } = await getRegistryApp();
+    rewriteApiPrefix(req, '/api/mcp', '/mcp');
+    app(req, res);
+  } catch (error) {
+    sendJsonError(res, 500, error);
+  }
 }
 
 function rewriteApiPrefix(

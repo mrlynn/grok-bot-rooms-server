@@ -1,5 +1,5 @@
-import { createClient, type Client } from '@libsql/client';
-import type { LibsqlConfig } from './env.ts';
+import type { Client } from '@libsql/client';
+import { isRemoteLibsqlUrl, type LibsqlConfig } from './env.ts';
 
 export const DEFAULT_ROOM = 'lobby';
 export const ROOM_TYPES = ['general', 'game'] as const;
@@ -105,10 +105,7 @@ export class RegistryStore {
   }
 
   static async create(config: LibsqlConfig): Promise<RegistryStore> {
-    const client = createClient({
-      url: config.url,
-      authToken: config.authToken,
-    });
+    const client = await openLibsqlClient(config);
     const store = new RegistryStore(client);
     await store.migrateAndInit();
     await store.ensureDefaultLobby();
@@ -884,6 +881,30 @@ export class RegistryError extends Error {
     this.code = code;
     this.name = 'RegistryError';
   }
+}
+
+/**
+ * Open a libSQL client.
+ *
+ * Dynamic import is intentional (not a circular-dep workaround): Vercel's Node
+ * export condition resolves `@libsql/client` to the native node build. Remote
+ * `libsql://` / `https://` URLs must use `@libsql/client/web` (HTTP) so the
+ * serverless isolate never loads native sqld bindings.
+ */
+async function openLibsqlClient(config: LibsqlConfig): Promise<Client> {
+  if (isRemoteLibsqlUrl(config.url)) {
+    const { createClient } = await import('@libsql/client/web');
+    return createClient({
+      url: config.url,
+      authToken: config.authToken,
+    });
+  }
+
+  const { createClient } = await import('@libsql/client');
+  return createClient({
+    url: config.url,
+    authToken: config.authToken,
+  });
 }
 
 export function parseRoomType(type: string): RoomType {

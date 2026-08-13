@@ -43,7 +43,7 @@ In the Vercel project → Settings → Environment Variables:
 | `TURSO_DATABASE_URL` | `libsql://…` from Turso |
 | `TURSO_AUTH_TOKEN` | Turso DB token |
 | `REGISTRY_TOKENS` | JSON map (see below) |
-| `ALLOWED_HOSTS` | Optional. Defaults to `VERCEL_URL` (your `*.vercel.app` host) plus `localhost` under `vercel dev`. Set explicitly for custom domains. |
+| `ALLOWED_HOSTS` | Optional. On Vercel, defaults to `VERCEL_URL`, `VERCEL_BRANCH_URL`, `VERCEL_PROJECT_PRODUCTION_URL`, `*.vercel.app`, plus `localhost` under `vercel dev`. Set explicitly for custom domains. |
 
 Preferred auth map (one bearer token per person):
 
@@ -67,16 +67,39 @@ npx vercel          # link / preview
 npx vercel --prod   # production
 ```
 
-MCP URL for plugins:
+**Use the production URL for plugins** (not a preview deployment):
 
 ```text
 https://<project>.vercel.app/mcp
 ```
 
-Confirm:
+Preview hosts look like `https://<project>-<hash>-<team>-projects.vercel.app` and are often behind **Vercel Deployment Protection** (SSO 302). Guests and Grok Bot cannot complete that SSO, so do not put a `*-projects.vercel.app` preview URL in `REGISTRY_URL`.
+
+Confirm production (must return JSON, not an HTML login page):
 
 ```bash
 curl -sS https://<project>.vercel.app/healthz
+# -> {"ok":true,"service":"grok-bot-registry"}
+# or {"ok":false,"error":"..."} with HTTP 500 (never a crash/HTML page)
+```
+
+### 3b. Disable Deployment Protection (required for `/mcp` and `/healthz`)
+
+Grok Bot and guest plugins call your registry with a bearer token. They cannot pass Vercel Authentication / Deployment Protection.
+
+In the Vercel project:
+
+1. **Settings → Deployment Protection** (sometimes labeled **Vercel Authentication**)
+2. For **Production**, set protection to **None** (disabled), **or**
+3. Use **Protection Bypass** only if you must keep protection elsewhere — still prefer leaving `/mcp` and `/healthz` publicly reachable on production
+
+Standard Deployment Protection blocks unauthenticated browsers **and** API clients with a 302 to SSO. That shows up as a failed plugin connect even when the function itself is healthy.
+
+After disabling, re-check:
+
+```bash
+curl -sSI https://<project>.vercel.app/healthz | head -n 5
+# Expect HTTP/2 200 (or 500 JSON), not 302 to vercel.com/sso/...
 ```
 
 ### 4. Invite guests (host-and-invite)
@@ -162,10 +185,12 @@ When using `smoke:against-running`, tokens in the smoke script (`smoke-alice-tok
 ## Project layout
 
 ```text
-api/mcp.ts        Vercel Node handler → Express /mcp
-api/healthz.ts    Vercel Node handler → health + boot
+api/mcp.ts        Vercel Node handler → Express /mcp (try/catch, JSON 500 on boot fail)
+api/healthz.ts    Vercel Node handler → health + boot (JSON ok / JSON 500)
+api/load-app.ts   Vercel-safe dynamic import of src/app (.ts or .js)
 src/app.ts        Shared Express + MCP wiring (stateless Streamable HTTP)
-src/store.ts      Turso / libSQL store (schema + lobby seed)
+src/store.ts      Turso / libSQL store — remote uses @libsql/client/web
+src/env.ts        Turso config + Vercel host allowlist (*.vercel.app)
 src/mcp.ts        Tool registrations
 src/auth.ts       REGISTRY_TOKENS / shared-token auth
 src/index.ts      Local long-running entry (still uses Turso/libSQL)
